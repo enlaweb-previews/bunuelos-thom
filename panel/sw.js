@@ -1,6 +1,6 @@
 /* Service worker del panel THOM: recibe fotos compartidas desde WhatsApp/Galería (Android) y guarda la app para abrir rápido. */
-var VERSION = 'thom-panel-202612091255', COMPARTIDO = 'thom-compartido';
-var ARCHIVOS = ['./', 'panel.css?v=202612091255', 'panel.js?v=202612091255', '../config.js?v=202612091255', '../img/logo.png', 'manifest.webmanifest'];
+var VERSION = 'thom-panel-202612091304', COMPARTIDO = 'thom-compartido';
+var ARCHIVOS = ['./', 'panel.css?v=202612091304', 'panel.js?v=202612091304', '../config.js?v=202612091304', '../img/logo.png', 'manifest.webmanifest'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== VERSION && k !== COMPARTIDO; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
