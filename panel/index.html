@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buñuelos THOM · Ventas y gastos</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1F4E9E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="THOM Ventas">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="panel.css?v=202612091255">
+</head>
+<body>
+<section id="pin">
+  <img src="../img/logo.png" alt="Buñuelos THOM">
+  <h1>Panel privado</h1>
+  <p>Ventas, gastos y balance del día</p>
+  <div class="puntos" id="puntos"><i></i><i></i><i></i><i></i></div>
+  <div class="pin-error" id="pin-error"></div>
+  <div class="teclado" id="teclado"></div>
+  <div class="pista">Demo: PIN 0000</div>
+</section>
+<main id="app" class="oculto">
+  <header class="top">
+    <img src="../img/logo.png" alt="">
+    <div class="t"><b id="top-titulo">Vender</b><small id="top-fecha"></small></div>
+    <span class="demo">EJEMPLO</span>
+    <button class="salir" id="salir">Salir</button>
+  </header>
+  <div id="vista" class="vista"></div>
+</main>
+<nav class="tabs oculto" id="tabs">
+  <button data-tab="vender" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.4 12.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 7H6"/></svg>Vender</button>
+  <button data-tab="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Gastos</button>
+  <button data-tab="hoy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>Hoy</button>
+  <button data-tab="mes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></svg>Mes</button>
+  <button data-tab="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>Productos</button>
+</nav>
+<div class="toast" id="toast"><span id="toast-t"></span><button id="toast-b" class="oculto"></button></div>
+<script src="../config.js?v=202612091255"></script>
+<script src="panel.js?v=202612091255"></script>
+</body>
+</html>
