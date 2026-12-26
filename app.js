@@ -31,19 +31,34 @@
     return { und: und, total: total, lineas: lineas };
   }
   // ---------- Catálogo ----------
+  var FILTRO_PEDIDO = '\u0000bajo-pedido';
+  function avisoPedido() { return '<span class="bajo-pedido">Bajo pedido · pedir con 1 día de anticipación</span>'; }
   function pintarFiltros() {
-    var cats = ['Todos']; productos.forEach(function (p) { if (cats.indexOf(p.categoria) < 0) cats.push(p.categoria); });
-    $('#filtros').innerHTML = cats.map(function (c) { return '<button class="filtro' + (c === filtro ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
+    var cats = ['Todos']; productos.forEach(function (p) { if (p.categoria && cats.indexOf(p.categoria) < 0) cats.push(p.categoria); });
+    var hayPedidos = productos.some(function (p) { return p.bajoPedido; });
+    if (filtro !== 'Todos' && ((filtro === FILTRO_PEDIDO && !hayPedidos) || (filtro !== FILTRO_PEDIDO && cats.indexOf(filtro) < 0))) filtro = 'Todos';
+    $('#filtros').innerHTML = cats.map(function (c) { return '<button class="filtro' + (c === filtro ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
+      (hayPedidos ? '<button class="filtro filtro-pedido' + (filtro === FILTRO_PEDIDO ? ' on' : '') + '" data-filtro-pedido="1">Bajo pedido</button>' : '');
   }
-  function pintarGrilla() {
-    var lista = productos.filter(function (p) { return filtro === 'Todos' || p.categoria === filtro; });
-    $('#grilla').innerHTML = lista.map(function (p) {
+  function tarjetaProducto(p) {
       var n = pedido[p.id] || 0;
-      return '<article class="tarjeta"><a class="foto" href="' + enlace(p) + '"><img loading="lazy" src="' + esc(foto(p)) + '" alt="' + esc(p.nombre) + '">' + etiqueta(p) + '</a>' +
-        '<div class="info"><h3>' + esc(p.nombre) + '</h3><p class="corta">' + esc(p.corta || p.descripcion) + '</p><div class="fila-precio"><span class="precio">' + pesos(p.precio) + '</span>' +
+      return '<article class="tarjeta"><a class="foto" href="' + enlace(p) + '"><img loading="lazy" decoding="async" src="' + esc(foto(p)) + '" alt="' + esc(p.nombre) + '">' + etiqueta(p) + '</a>' +
+        '<div class="info"><h3>' + esc(p.nombre) + '</h3><p class="corta">' + esc(p.corta || p.descripcion) + '</p>' + (p.bajoPedido ? avisoPedido() : '') + '<div class="fila-precio"><span class="precio">' + pesos(p.precio) + '</span>' +
         (n ? '<span class="contador"><button data-menos="' + p.id + '" aria-label="Quitar uno">−</button><span>' + n + '</span><button data-mas="' + p.id + '" aria-label="Agregar uno">+</button></span>'
            : '<button class="btn-mas" data-mas="' + p.id + '" aria-label="Agregar ' + esc(p.nombre) + '">+</button>') + '</div></div></article>';
-    }).join('') || '<p class="vacio">No hay productos en esta categoría.</p>';
+  }
+  function pintarGrilla() {
+    var lista = productos.filter(function (p) { return filtro === 'Todos' || (filtro === FILTRO_PEDIDO ? p.bajoPedido : p.categoria === filtro); });
+    var pedidos = lista.filter(function (p) { return p.bajoPedido; }), normales = lista.filter(function (p) { return !p.bajoPedido; });
+    var h = '';
+    if (pedidos.length) {
+      h += '<section class="seccion-pedidos" id="productos-bajo-pedido"><h2>Productos bajo pedido</h2><p>Pide estos productos con <b>1 día de anticipación</b>, es decir, el día anterior a cuando los necesites.</p></section>' + pedidos.map(tarjetaProducto).join('');
+    }
+    if (normales.length) {
+      if (pedidos.length) h += '<h2 class="seccion-disponibles">Productos disponibles</h2>';
+      h += normales.map(tarjetaProducto).join('');
+    }
+    $('#grilla').innerHTML = h || '<p class="vacio">No hay productos en esta categoría.</p>';
   }
   function pintarBarra() {
     var r = resumen(), b = $('#barra'); if (!b) return;
@@ -59,7 +74,7 @@
     var r = resumen(), h = $('#hoja-cuerpo'), dat = leerDatos();
     if (!r.und) { h.innerHTML = '<h2>Tu pedido</h2><p class="vacio">Aún no has agregado productos.<br>Toca <b>+</b> en los que quieras pedir.</p><button class="btn-sec" data-cerrar>Ver el catálogo</button>'; return; }
     h.innerHTML = '<h2>Tu pedido</h2>' + r.lineas.map(function (l) {
-      return '<div class="linea"><img src="' + esc(foto(l.p)) + '" alt=""><div class="n">' + esc(l.p.nombre) + '<small>' + pesos(l.p.precio) + ' c/u</small></div>' +
+      return '<div class="linea"><img src="' + esc(foto(l.p)) + '" alt=""><div class="n">' + esc(l.p.nombre) + '<small>' + pesos(l.p.precio) + ' c/u</small>' + (l.p.bajoPedido ? avisoPedido() : '') + '</div>' +
         '<span class="contador"><button data-menos="' + l.p.id + '">−</button><span>' + l.n + '</span><button data-mas="' + l.p.id + '">+</button></span></div>';
     }).join('') + '<div class="total"><span>Total</span><b>' + pesos(r.total) + '</b></div>' +
       '<div class="seg" role="group" aria-label="Tipo de entrega"><button data-entrega="Para llevar" class="' + (entrega === 'Para llevar' ? 'on' : '') + '">Para llevar</button><button data-entrega="Domicilio" class="' + (entrega === 'Domicilio' ? 'on' : '') + '">Domicilio</button></div>' +
@@ -73,7 +88,7 @@
   function mensaje() {
     var r = resumen(), nombre = ($('#f-nombre') || {}).value || '', dir = ($('#f-dir') || {}).value || '', nota = ($('#f-nota') || {}).value || '';
     try { localStorage.setItem('thom_datos', JSON.stringify({ nombre: nombre, dir: dir || leerDatos().dir || '' })); } catch (e) {}
-    var t = 'Hola, Buñuelos THOM. Quiero hacer este pedido:\n' + r.lineas.map(function (l) { return '• ' + l.n + ' × ' + l.p.nombre + ' – ' + pesos(l.n * l.p.precio); }).join('\n') +
+    var t = 'Hola, Buñuelos THOM. Quiero hacer este pedido:\n' + r.lineas.map(function (l) { return '• ' + l.n + ' × ' + l.p.nombre + ' – ' + pesos(l.n * l.p.precio) + (l.p.bajoPedido ? ' (bajo pedido, con 1 día de anticipación)' : ''); }).join('\n') +
       '\nTotal: ' + pesos(r.total) + '\nEntrega: ' + entrega + (entrega === 'Domicilio' && dir ? '\nDirección: ' + dir.trim() : '') +
       (nombre.trim() ? '\nNombre: ' + nombre.trim() : '') + (nota.trim() ? '\nNota: ' + nota.trim() : '') + '\n(Pedido desde el catálogo web)';
     return t;
@@ -93,12 +108,35 @@
     var id = new URLSearchParams(location.search).get('id'), p = prod(id), el = $('#ficha-dinamica'); if (!el) return;
     if (!p) { el.innerHTML = '<p class="vacio">Cargando producto…</p>'; return; }
     document.title = p.nombre + ' – Buñuelos THOM';
-    el.innerHTML = '<div class="ficha-top"><img src="' + esc(foto(p, true)) + '" alt="' + esc(p.nombre) + '"><a class="volver" href="../">← Catálogo</a></div><section class="ficha"><h1>' + esc(p.nombre) + '</h1>' +
+    el.innerHTML = '<div class="ficha-top"><img src="' + esc(foto(p, true)) + '" alt="' + esc(p.nombre) + '"><a class="volver" href="../">← Catálogo</a></div><section class="ficha"><h1>' + esc(p.nombre) + '</h1>' + (p.bajoPedido ? '<p>' + avisoPedido() + '</p>' : '') +
       '<p class="precio">' + pesos(p.precio) + '</p><p class="desc">' + esc(p.descripcion) + '</p><div class="acciones"><button class="btn-wa" data-pedir="' + esc(p.id) + '">' + WA + 'Pedir por WhatsApp</button><button class="btn-sec" data-mas="' + esc(p.id) + '">Agregar al pedido</button></div></section>';
+  }
+  function actualizarFicha() {
+    var f = $('.ficha'); if (!f) return;
+    var p = prod(T.id), aviso = $('#aviso-ficha');
+    if (aviso) aviso.remove();
+    if (!p) {
+      f.innerHTML = '<h1>Producto no disponible</h1><p class="desc">Este producto ya no está en el catálogo.</p><a class="btn-sec" style="display:block;text-align:center;line-height:48px" href="' + BASE + '">Volver al catálogo</a>';
+    } else {
+      var h = $('h1', f), precio = $('.precio', f), desc = $('.desc', f);
+      if (h) h.textContent = p.nombre;
+      if (precio) precio.textContent = pesos(p.precio);
+      if (desc) desc.textContent = p.descripcion;
+      if (p.fotoNueva) { var im = $('.ficha-top img'); if (im) im.src = p.foto; }
+      if (p.bajoPedido) {
+        aviso = document.createElement('p'); aviso.id = 'aviso-ficha'; aviso.innerHTML = avisoPedido();
+        f.insertBefore(aviso, precio);
+      }
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.carrusel a'), function (a) {
+      var m = a.getAttribute('href').match(/p\/([^/]+)\/$/);
+      if (m && !prod(m[1])) a.remove();
+    });
   }
   // ---------- Eventos ----------
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button,a'); if (!b) return;
+    if (b.dataset.filtroPedido) { filtro = FILTRO_PEDIDO; pintarFiltros(); pintarGrilla(); return; }
     if (b.dataset.cat) { filtro = b.dataset.cat; pintarFiltros(); pintarGrilla(); return; }
     if (b.dataset.mas) { e.preventDefault(); var n0 = pedido[b.dataset.mas] || 0; sumar(b.dataset.mas, 1); if (!n0 && T.pagina !== 'catalogo') toast('Agregado al pedido'); return; }
     if (b.dataset.menos) { sumar(b.dataset.menos, -1); return; }
@@ -120,10 +158,16 @@
   // Precios y productos nuevos en vivo desde la hoja (si la API está configurada).
   if (C.API_URL && C.CATALOGO_EN_VIVO !== false && /^https?:/.test(C.API_URL)) {
     fetch(C.API_URL + (C.API_URL.indexOf('?') < 0 ? '?' : '&') + 'accion=catalogo').then(function (r) { return r.json(); }).then(function (d) {
-      if (!d.ok || !d.productos || !d.productos.length) return;
+      if (!d.ok || !Array.isArray(d.productos)) return;
       var viejos = {}; productos.forEach(function (p) { viejos[p.id] = p; });
       productos = d.productos.map(function (p) { var v = viejos[p.id] || {}; p.corta = v.corta || p.descripcion; p.fotoNueva = !!(p.foto && !/\/img\/p\//.test(p.foto)); return p; });
       Object.keys(pedido).forEach(function (id) { if (!prod(id)) delete pedido[id]; });
+      guardar();
+      if (T.pagina === 'ficha') actualizarFicha();
+      if (T.pagina === 'ficha-dinamica' && !prod(new URLSearchParams(location.search).get('id'))) {
+        var fd = $('#ficha-dinamica'); if (fd) fd.innerHTML = '<p class="vacio">Este producto ya no está disponible. <a href="../">Volver al catálogo</a></p>';
+        pintarBarra(); return;
+      }
       pintarTodo();
     }).catch(function () {});
   }
