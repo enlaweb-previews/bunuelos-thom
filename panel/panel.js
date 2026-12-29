@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var C = window.CONFIG || {}, $ = function (s, r) { return (r || document).querySelector(s); };
-  var S = { pin: '', tab: 'vender', productos: [], ticket: {}, medio: 'Efectivo', tipo: 'Compra de insumos', cat: '', dia: hoyIso(), mes: hoyIso().slice(0, 7), vistaMes: 'diario', editando: null, fotoBlob: null };
+  var S = { pin: '', tab: 'vender', productos: [], ticket: {}, medio: 'Efectivo', tipo: 'Compra de insumos', cat: '', dia: hoyIso(), mes: hoyIso().slice(0, 7), vistaMes: 'diario', editando: null, fotoBlob: null, fechaVenta: '', valores: {} };
   var CATS = {
     'Compra de insumos': ['Queso', 'Harina / almidón', 'Aceite', 'Desechables', 'Leche, arroz y avena', 'Azúcar y panela', 'Limones', 'Carne y pollo', 'Otro insumo'],
     'Gasto operacional': ['Ayudante', 'Gas', 'Transporte', 'Arriendo / espacio', 'Servicios', 'Mantenimiento', 'Otro gasto'],
@@ -283,10 +283,23 @@
   }
   // ---------- Vender ----------
   function prod(id) { for (var i = 0; i < S.productos.length; i++) if (S.productos[i].id === id) return S.productos[i]; return null; }
-  function totalTicket() { var t = 0, u = 0; Object.keys(S.ticket).forEach(function (id) { var p = prod(id); if (p) { t += p.precio * S.ticket[id]; u += S.ticket[id]; } }); return { t: t, u: u }; }
+  var MAX_CANT = 9999, MAX_VALOR = 50000000;
+  function cantDe(id) { var n = Math.floor(Number(S.ticket[id]) || 0); return n > 0 ? n : 0; }
+  function calculado(id) { var p = prod(id); return p ? p.precio * cantDe(id) : 0; }
+  function esManual(id) { return S.valores[id] != null && S.valores[id] !== calculado(id); }
+  function valorLinea(id) { return S.valores[id] != null ? S.valores[id] : calculado(id); }
+  function totalTicket() { var t = 0, u = 0; Object.keys(S.ticket).forEach(function (id) { var p = prod(id); if (p) { t += valorLinea(id); u += cantDe(id); } }); return { t: t, u: u }; }
+  function fechaVenta() { var h = hoyIso(); if (!S.fechaVenta || S.fechaVenta > h) S.fechaVenta = h; return S.fechaVenta; }
+  function selectorFechaVenta() {
+    var f = fechaVenta(), otra = f !== hoyIso();
+    return '<div class="fecha-venta' + (otra ? ' otra' : '') + '" id="fecha-venta"><label for="v-fecha"><span>Día de la venta</span><b id="v-fecha-txt">' + (otra ? esc(fechaLarga(f)) : 'Hoy · ' + esc(fechaCorta(f))) + '</b></label>' +
+      '<input type="date" id="v-fecha" value="' + f + '" max="' + hoyIso() + '">' + (otra ? '<button type="button" class="btn-borde" id="v-hoy">Volver a hoy</button>' : '') + '</div>' +
+      (otra ? '<p class="aviso-fecha" id="aviso-fecha">Estás registrando ventas del ' + esc(fechaLarga(f)) + ', no de hoy.</p>' : '');
+  }
+  function pintarFechaVenta() { var el = $('#fecha-venta'); if (!el) return; var tmp = document.createElement('div'); tmp.innerHTML = selectorFechaVenta(); var aviso = $('#aviso-fecha'); if (aviso) aviso.remove(); var nuevoAviso = tmp.querySelector('#aviso-fecha'); el.replaceWith(tmp.querySelector('#fecha-venta')); if (nuevoAviso) $('#fecha-venta').insertAdjacentElement('afterend', nuevoAviso); }
   function vVender() {
     var activos = S.productos.filter(function (p) { return p.activo; }), pend = pendientes().length;
-    $('#vista').innerHTML = (pend ? '<div class="pendientes">' + pend + ' venta(s) guardada(s) en el teléfono, pendientes de enviar. <button class="btn-borde" id="reenviar" style="min-height:34px;margin-left:6px">Enviar</button></div>' : '') +
+    $('#vista').innerHTML = selectorFechaVenta() + (pend ? '<div class="pendientes">' + pend + ' venta(s) guardada(s) en el teléfono, pendientes de enviar. <button class="btn-borde" id="reenviar" style="min-height:34px;margin-left:6px">Enviar</button></div>' : '') +
       '<div class="botones" id="botones">' + activos.map(function (p) {
         var n = S.ticket[p.id] || 0;
         return '<button class="bp' + (n ? ' on' : '') + '" data-sumar="' + p.id + '"><img src="' + esc(foto(p)) + '" alt="" loading="lazy">' + (n ? '<span class="badge">' + n + '</span>' : '') + '<span class="n">' + esc(p.nombre) + '</span><span class="pr">' + pesos(p.precio) + '</span></button>';
@@ -296,31 +309,63 @@
   function pintarTicket() {
     var el = $('#ticket'); if (!el) return; var r = totalTicket(), ids = Object.keys(S.ticket);
     el.innerHTML = (ids.length ? '<div class="lineas">' + ids.map(function (id) {
-      var p = prod(id); return '<div class="tl"><div class="n">' + esc(p.nombre) + '<small>' + pesos(p.precio * S.ticket[id]) + '</small></div><div class="mm"><button data-restar="' + id + '" aria-label="Quitar uno">−</button><b>' + S.ticket[id] + '</b><button data-sumar="' + id + '" aria-label="Agregar uno">+</button></div></div>';
+      var p = prod(id), man = esManual(id);
+      return '<div class="tl" data-linea="' + esc(id) + '"><div class="n">' + esc(p.nombre) + '<small>' + pesos(p.precio) + ' c/u</small>' +
+        '<label class="vl' + (man ? ' manual' : '') + '"><span>Valor</span><input class="v-valor" data-valor="' + esc(id) + '" inputmode="numeric" autocomplete="off" value="' + pesos(valorLinea(id)) + '" aria-label="Valor de ' + esc(p.nombre) + '"></label>' +
+        '<button type="button" class="v-calc' + (man ? '' : ' oculto') + '" data-calc="' + esc(id) + '">Volver al calculado (' + pesos(calculado(id)) + ')</button></div>' +
+        '<div class="mm"><button data-restar="' + esc(id) + '" aria-label="Quitar uno">−</button><input class="cant" data-cant="' + esc(id) + '" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="' + cantDe(id) + '" aria-label="Cantidad de ' + esc(p.nombre) + '"><button data-sumar="' + esc(id) + '" aria-label="Agregar uno">+</button></div></div>';
     }).join('') + '</div>' : '<p class="vacio">Toca los productos para armar la venta</p>') +
       '<div class="medios">' + ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia'].map(function (m) { return '<button data-medio="' + m + '" class="' + (S.medio === m ? 'on' : '') + '">' + (m === 'Transferencia' ? 'Transf.' : m) + '</button>'; }).join('') + '</div>' +
       '<div style="display:flex;gap:8px;align-items:center">' + (ids.length ? '<button class="limpiar" id="limpiar">Borrar</button>' : '') +
       '<button class="btn-grande" id="registrar"' + (r.u ? '' : ' disabled') + '>' + (r.u ? 'Registrar venta · ' + pesos(r.t) : 'Registrar venta') + '</button></div>';
+    actualizarBotones();
+  }
+  function actualizarBotones() {
     Array.prototype.forEach.call(document.querySelectorAll('.bp'), function (b) {
       var n = S.ticket[b.dataset.sumar] || 0, badge = $('.badge', b); b.classList.toggle('on', !!n);
       if (n && !badge) { badge = document.createElement('span'); badge.className = 'badge'; b.insertBefore(badge, b.children[1]); }
       if (badge) { if (n) badge.textContent = n; else badge.remove(); }
     });
   }
+  // Actualiza totales sin volver a dibujar los campos (no se pierde el foco al escribir).
+  function refrescarTotales(origen) {
+    var r = totalTicket();
+    Object.keys(S.ticket).forEach(function (id) {
+      var linea = $('.tl[data-linea="' + id + '"]'); if (!linea) return;
+      var man = esManual(id), vi = $('.v-valor', linea), ci = $('.cant', linea);
+      if (vi && vi !== origen && document.activeElement !== vi) vi.value = pesos(valorLinea(id));
+      if (ci && ci !== origen && document.activeElement !== ci) ci.value = cantDe(id);
+      $('.vl', linea).classList.toggle('manual', man);
+      var bc = $('.v-calc', linea); bc.classList.toggle('oculto', !man); bc.textContent = 'Volver al calculado (' + pesos(calculado(id)) + ')';
+    });
+    var b = $('#registrar'); if (b) { b.disabled = !r.u; b.textContent = r.u ? 'Registrar venta · ' + pesos(r.t) : 'Registrar venta'; }
+    actualizarBotones();
+  }
+  function fijarCantidad(id, n, origen) {
+    n = Math.max(0, Math.min(MAX_CANT, Math.floor(n) || 0));
+    if (n) S.ticket[id] = n; else delete S.ticket[id];
+    delete S.valores[id];   // al cambiar la cantidad se vuelve a cantidad × precio
+    if (!n || !$('.tl[data-linea="' + id + '"]')) pintarTicket(); else refrescarTotales(origen);
+  }
   function nuevoTicket() { var d = new Date(new Date().getTime() - 5 * 3600e3).toISOString(); return 'T' + d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10) + d.slice(11, 13) + d.slice(14, 16) + d.slice(17, 19) + Math.random().toString(36).slice(2, 5).toUpperCase(); }
   function pendientes() { try { return JSON.parse(localStorage.getItem('thom_pend')) || []; } catch (e) { return []; } }
   function guardarPend(l) { try { localStorage.setItem('thom_pend', JSON.stringify(l)); } catch (e) {} }
   function registrar() {
+    var act = document.activeElement; if (act && act.blur && /v-valor|cant/.test(act.className || '')) act.blur();
     var r = totalTicket(); if (!r.u) return;
-    var venta = { ticket: nuevoTicket(), fechaCliente: new Date().toISOString(), medio: S.medio, items: Object.keys(S.ticket).map(function (id) { return { id: id, cantidad: S.ticket[id] }; }) };
+    var f = fechaVenta();
+    var venta = { ticket: nuevoTicket(), fechaCliente: new Date().toISOString(), fecha: f, medio: S.medio, items: Object.keys(S.ticket).map(function (id) {
+      var it = { id: id, cantidad: cantDe(id) }; if (esManual(id)) it.valor = valorLinea(id); return it;
+    }) };
     var b = $('#registrar'); b.disabled = true; b.textContent = 'Guardando…';
+    var cuando = f !== hoyIso() ? ' · ' + fechaCorta(f) : '';
     api('registrarVenta', venta).then(function (d) {
       if (!d.ok) throw new Error(d.error);
-      S.ticket = {}; if (S.tab === 'vender') vVender(); else refrescarTrasCambio();
+      S.ticket = {}; S.valores = {}; if (S.tab === 'vender') vVender(); else refrescarTrasCambio();
       if (S.tab === 'vender' && !legado) cargarDatos(false).catch(function () {});
-      toast('Venta registrada · ' + pesos(d.total || r.t), 'ok', 'Deshacer', function () { anular(venta.ticket); });
+      toast('Venta registrada' + (d.dia && d.dia !== hoyIso() ? ' · ' + fechaCorta(d.dia) : cuando) + ' · ' + pesos(d.total != null ? d.total : r.t), 'ok', 'Deshacer', function () { anular(venta.ticket); });
     }).catch(function (e) {
-      if (e instanceof TypeError) { var l = pendientes(); l.push(venta); guardarPend(l); S.ticket = {}; vVender(); toast('Sin señal: venta guardada en el teléfono. Se enviará al volver la conexión.', 'mal'); }
+      if (e instanceof TypeError) { var l = pendientes(); l.push(venta); guardarPend(l); S.ticket = {}; S.valores = {}; vVender(); toast('Sin señal: venta guardada en el teléfono' + cuando + '. Se enviará al volver la conexión.', 'mal'); }
       else { toast(e.message || 'No se pudo registrar', 'mal'); pintarTicket(); }
     });
   }
@@ -399,9 +444,9 @@
         kpi('caja', 'Caja del día (venta + ingresos − compras − gastos)', b.caja) + '</div>' +
         '<div class="tarjeta" style="margin-top:12px"><h3>Lo más vendido</h3><div class="barras">' + (d.porProducto.length ? d.porProducto.map(function (x) {
           return '<div class="b"><span>' + esc(x.nombre) + '</span><i style="width:' + Math.max(4, x.unidades / max * 100 * 0.55) + '%"></i><em>' + x.unidades + '</em></div>'; }).join('') : '<p class="vacio">Sin ventas este día</p>') + '</div></div>' +
-        '<div class="tarjeta"><h3>Ventas del día</h3>' + (d.tickets.length ? d.tickets.slice(0, 15).map(function (t) {
-          return '<div class="mov' + (t.anulada ? ' anulada' : '') + '"><div class="n"><b>' + t.hora + ' · ' + pesos(t.total) + '</b><small>' + esc(t.detalle.join(', ')) + ' · ' + esc(t.medio) + '</small></div>' + (!t.anulada && d.dia === hoyIso() ? '<button data-anular="' + t.ticket + '">Anular</button>' : '') + '</div>';
-        }).join('') + ((d.totalTickets || d.tickets.length) > 15 ? '<p class="leyenda">Mostrando las 15 ventas más recientes de ' + b.tickets + '.</p>' : '') : '<p class="vacio">Sin ventas</p>') + '</div>' +
+        '<div class="tarjeta"><h3>Ventas del día</h3>' + (d.tickets.length ? d.tickets.map(function (t) {
+          return '<div class="mov' + (t.anulada ? ' anulada' : '') + '"><div class="n"><b>' + t.hora + ' · ' + pesos(t.total) + '</b><small>' + esc(t.detalle.join(', ')) + ' · ' + esc(t.medio) + '</small></div>' + (!t.anulada ? '<button data-anular="' + t.ticket + '">Anular</button>' : '') + '</div>';
+        }).join('') : '<p class="vacio">Sin ventas</p>') + '</div>' +
         '<div class="tarjeta"><h3>Gastos y compras</h3>' + (d.gastos.length ? d.gastos.map(function (g) { return '<div class="mov"><div class="n"><b>' + esc(g.categoria) + '</b><small>' + esc(g.tipo) + '</small></div><span class="v ' + (g.tipo === 'Otros ingresos' ? 'pos' : 'neg') + '">' + pesos(g.valor) + '</span></div>'; }).join('') : '<p class="vacio">Sin movimientos</p>') + '</div>';
     });
   }
@@ -638,10 +683,12 @@
     var b = e.target.closest('button'); if (!b) return; var d = b.dataset;
     if (d.k) { if (d.k === '⌫') digitos = digitos.slice(0, -1); else if (digitos.length < 4) digitos += d.k; pintarPuntos(); $('#pin-error').textContent = ''; if (digitos.length === 4) probarPin(digitos); return; }
     if (d.tab) { cerrarSigla(); S.editando = null; ir(d.tab); return; }
-    if (d.sumar) { S.ticket[d.sumar] = Math.min(99, (S.ticket[d.sumar] || 0) + 1); if (navigator.vibrate) navigator.vibrate(12); pintarTicket(); return; }
-    if (d.restar) { S.ticket[d.restar]--; if (S.ticket[d.restar] <= 0) delete S.ticket[d.restar]; pintarTicket(); return; }
+    if (d.sumar) { fijarCantidad(d.sumar, cantDe(d.sumar) + 1); if (navigator.vibrate) navigator.vibrate(12); return; }
+    if (d.restar) { fijarCantidad(d.restar, cantDe(d.restar) - 1); return; }
+    if (d.calc) { delete S.valores[d.calc]; refrescarTotales(); return; }
+    if (b.id === 'v-hoy') { S.fechaVenta = hoyIso(); pintarFechaVenta(); return; }
     if (d.medio) { S.medio = d.medio; pintarTicket(); return; }
-    if (b.id === 'limpiar') { S.ticket = {}; pintarTicket(); return; }
+    if (b.id === 'limpiar') { S.ticket = {}; S.valores = {}; pintarTicket(); return; }
     if (b.id === 'registrar') { registrar(); return; }
     if (b.id === 'reenviar') { enviarPendientes(); return; }
     if (d.anular) { if (confirm('¿Anular esta venta?')) anular(d.anular); return; }
@@ -664,6 +711,7 @@
   document.addEventListener('change', function (e) {
     if (e.target.id === 'f-camara' || e.target.id === 'f-galeria') ponerFoto(e.target.files[0]);
     if (e.target.id === 'h-fecha' && e.target.value) { S.dia = e.target.value; vHoy(); }
+    if (e.target.id === 'v-fecha') { var v = e.target.value; S.fechaVenta = (v && v <= hoyIso()) ? v : hoyIso(); pintarFechaVenta(); }
     if (e.target.id === 'p-cat') {
       var otros = normalCat(e.target.value) === 'otros';
       $('#p-cat-nueva-campo').classList.toggle('oculto', !otros);
@@ -674,6 +722,34 @@
   });
   document.addEventListener('input', function (e) {
     if (['g-valor', 'p-precio', 'p-costo'].indexOf(e.target.id) >= 0) { var n = Number(e.target.value.replace(/\D/g, '')); e.target.value = n ? pesos(n) : ''; }
+    var t = e.target;
+    if (t.classList && t.classList.contains('cant')) {
+      var idc = t.dataset.cant, txt = t.value.replace(/\D/g, '').slice(0, 4);
+      if (txt !== t.value) t.value = txt;
+      if (txt === '') return;            // deja escribir; se corrige al salir del campo
+      var nc = Math.min(MAX_CANT, Number(txt));
+      if (nc < 1) return;
+      S.ticket[idc] = nc; delete S.valores[idc];
+      refrescarTotales(t);
+      return;
+    }
+    if (t.classList && t.classList.contains('v-valor')) {
+      var idv = t.dataset.valor, tv = t.value.replace(/\D/g, '');
+      var nv = tv === '' ? null : Math.min(MAX_VALOR, Number(tv));
+      t.value = nv == null ? '' : pesos(nv);
+      if (nv == null) delete S.valores[idv]; else S.valores[idv] = nv;
+      refrescarTotales(t);
+    }
+  });
+  document.addEventListener('focusout', function (e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains('cant')) {
+      var id = t.dataset.cant, n = Number(String(t.value).replace(/\D/g, ''));
+      if (!S.ticket[id] && !n) return;
+      if (!n) { delete S.ticket[id]; delete S.valores[id]; pintarTicket(); return; }
+      t.value = cantDe(id);
+    }
+    if (t.classList && t.classList.contains('v-valor') && t.value === '') { delete S.valores[t.dataset.valor]; refrescarTotales(); }
   });
   // ---------- Inicio ----------
   pintarTeclado();
